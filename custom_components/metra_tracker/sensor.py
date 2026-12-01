@@ -223,7 +223,11 @@ class MetraArrivalsCoordinator(DataUpdateCoordinator):
             )
 
             # 2) Realtime overlay
-            realtime_by_trip = await self._fetch_realtime_by_trip(session)
+            try:
+                realtime_by_trip = await self._fetch_realtime_by_trip(session)
+            except Exception as ex:  # noqa: BLE001
+                _LOGGER.warning("Metra realtime unavailable, using schedule: %s", ex)
+                realtime_by_trip = {}
 
             trains: list[dict[str, Any]] = []
 

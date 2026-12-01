@@ -16,6 +16,7 @@ The sensors will display **departure → arrival** and expose an **`is_live`** a
 - **Next 3 trains** (looks ahead for the next 3 scheduled trains based off of your selected origin and destination stop)
 - **Express-aware**: only returns trips that stop at **both** your origin and destination (and in the correct order)
 - **Live overlay**: uses realtime timestamps when present; falls back to static schedule otherwise
+- **Realtime outages**: logs a warning and uses the static schedule until realtime returns; scheduled times may not reflect delays
 - **Static schedule caching** in `/config/.metra_tracker/` and refreshes when Metra publishes a new schedule
 
 ---
