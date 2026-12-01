@@ -10,6 +10,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import EntityCategory, UnitOfTime
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
@@ -18,9 +19,9 @@ from .const import DOMAIN
 _LOGGER = logging.getLogger(__name__)
 
 THRESHOLDS = (
-    ("green_minimum", "Countdown green minimum", 16),
-    ("green_maximum", "Countdown green maximum", 18),
-    ("yellow_minutes", "Countdown yellow minutes", 5),
+    ("red_until", "Countdown red until", 15),
+    ("yellow_until", "Countdown yellow until", 18),
+    ("green_until", "Countdown green until", 23),
 )
 
 
@@ -30,6 +31,11 @@ async def async_setup_entry(
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Set up per-route countdown settings."""
+    registry = er.async_get(hass)
+    for key in ("green_minimum", "green_maximum", "yellow_minutes"):
+        entity_id = registry.async_get_entity_id("number", DOMAIN, f"metra_{entry.entry_id}_{key}")
+        if entity_id is not None:
+            registry.async_remove(entity_id)
     async_add_entities(
         [MetraThresholdNumber(entry, key, name, default) for key, name, default in THRESHOLDS]
     )
