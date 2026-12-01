@@ -19,9 +19,9 @@ from .const import DOMAIN
 _LOGGER = logging.getLogger(__name__)
 
 THRESHOLDS = (
-    ("red_until", "Countdown red until", 15),
-    ("yellow_until", "Countdown yellow until", 18),
-    ("green_until", "Countdown green until", 23),
+    ("green_until", "1. Countdown green starts (minutes before departure)", 23),
+    ("yellow_until", "2. Countdown yellow starts (minutes before departure)", 18),
+    ("red_until", "3. Countdown red starts (minutes before departure)", 15),
 )
 
 

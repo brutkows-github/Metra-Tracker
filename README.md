@@ -64,10 +64,12 @@ This integration creates **three sensors** per configured route:
 - `... (2)` = second next train
 - `... (3)` = third next train
 
-The device also has three configuration controls for countdown displays: red
-until (15 minutes), yellow until (18 minutes), and green until (23 minutes).
-The limits are inclusive and must be ordered red ≤ yellow ≤ green. Values are
-stored across restarts. A dashboard must read these number entities to apply colors.
+The device also has three configuration controls for countdown displays: green
+starts at 23 minutes before departure, yellow at 18 minutes before departure,
+and red at 15 minutes before departure. As the countdown decreases, each color
+begins at its inclusive threshold. The values
+must be ordered green ≥ yellow ≥ red and are stored across restarts. A dashboard
+must read these number entities to apply colors.
 
 ### State
 
