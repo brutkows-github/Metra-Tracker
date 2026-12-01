@@ -64,6 +64,11 @@ This integration creates **three sensors** per configured route:
 - `... (2)` = second next train
 - `... (3)` = third next train
 
+The device also has three configuration controls for countdown displays: green
+minimum (16 minutes), green maximum (18 minutes), and the yellow window before
+green (5 minutes). Values are stored across restarts. A dashboard must read these
+number entities to apply colors; the green minimum should not exceed the maximum.
+
 ### State
 
 The sensor state is a friendly string:

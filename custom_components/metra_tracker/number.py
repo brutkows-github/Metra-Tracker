@@ -1,0 +1,75 @@
+"""Configurable countdown thresholds for Metra Tracker devices."""
+
+from __future__ import annotations
+
+import logging
+import math
+
+from homeassistant.components.number import NumberMode, RestoreNumber
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import EntityCategory, UnitOfTime
+from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers.device_registry import DeviceInfo
+from homeassistant.helpers.entity_platform import AddEntitiesCallback
+
+from .const import DOMAIN
+
+_LOGGER = logging.getLogger(__name__)
+
+THRESHOLDS = (
+    ("green_minimum", "Countdown green minimum", 16),
+    ("green_maximum", "Countdown green maximum", 18),
+    ("yellow_minutes", "Countdown yellow minutes", 5),
+)
+
+
+async def async_setup_entry(
+    hass: HomeAssistant,
+    entry: ConfigEntry,
+    async_add_entities: AddEntitiesCallback,
+) -> None:
+    """Set up per-route countdown settings."""
+    async_add_entities(
+        [MetraThresholdNumber(entry, key, name, default) for key, name, default in THRESHOLDS]
+    )
+
+
+class MetraThresholdNumber(RestoreNumber):
+    """A persistent countdown threshold associated with a Metra device."""
+
+    _attr_has_entity_name = True
+    _attr_entity_category = EntityCategory.CONFIG
+    _attr_mode = NumberMode.BOX
+    _attr_native_min_value = 0
+    _attr_native_max_value = 1440
+    _attr_native_step = 1
+    _attr_native_unit_of_measurement = UnitOfTime.MINUTES
+
+    def __init__(self, entry: ConfigEntry, key: str, name: str, default: int) -> None:
+        """Initialize a threshold."""
+        self._attr_unique_id = f"metra_{entry.entry_id}_{key}"
+        self._attr_name = name
+        self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, entry.entry_id)})
+        self._attr_native_value = default
+
+    @staticmethod
+    def _valid(value: float) -> bool:
+        return math.isfinite(value) and 0 <= value <= 1440 and value % 1 == 0
+
+    async def async_added_to_hass(self) -> None:
+        """Restore the configured threshold."""
+        await super().async_added_to_hass()
+        data = await self.async_get_last_number_data()
+        if data is not None and data.native_value is not None:
+            if self._valid(data.native_value):
+                self._attr_native_value = data.native_value
+            else:
+                _LOGGER.warning("Invalid restored value for %s; using default", self.name)
+
+    async def async_set_native_value(self, value: float) -> None:
+        """Update the threshold."""
+        if not self._valid(value):
+            raise HomeAssistantError("Threshold must be a whole number from 0 to 1440 minutes")
+        self._attr_native_value = value
+        self.async_write_ha_state()
