@@ -1,6 +1,7 @@
 """Constants for Metra Tracker integration."""
 
 DOMAIN = "metra_tracker"
+COUNTDOWN_THRESHOLDS_SIGNAL = f"{DOMAIN}_countdown_thresholds_{{}}"
 DEFAULT_SCAN_INTERVAL = 30  # 30 seconds
 CONF_API_TOKEN = "api_token"
 

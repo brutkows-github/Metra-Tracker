@@ -64,12 +64,20 @@ This integration creates **three sensors** per configured route:
 - `... (2)` = second next train
 - `... (3)` = third next train
 
+Each route also has three **time until departure** sensors, in minutes. They
+count upcoming departures using the same realtime or scheduled times, round up
+to the next whole minute, and update locally every minute without requesting
+the feed. After a departure passes, the next countdown moves into its place;
+if there are fewer upcoming trains, the remaining countdowns are unknown.
+Each countdown's `color` attribute is `gray`, `green`, `yellow`, or `red`,
+using the device's thresholds. It is `configuration_error` if the controls
+are missing or out of order, and `unknown` if no upcoming train is available.
+
 The device also has three configuration controls for countdown displays: green
 starts at 23 minutes before departure, yellow at 18 minutes before departure,
 and red at 15 minutes before departure. As the countdown decreases, each color
 begins at its inclusive threshold. The values
-must be ordered green ≥ yellow ≥ red and are stored across restarts. A dashboard
-must read these number entities to apply colors.
+must be ordered green ≥ yellow ≥ red and are stored across restarts.
 
 ### State
 

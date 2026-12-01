@@ -9,8 +9,11 @@ from google.transit import gtfs_realtime_pb2
 
 from homeassistant.components.sensor import SensorEntity
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant
+from homeassistant.const import UnitOfTime
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.dispatcher import async_dispatcher_connect
+from homeassistant.helpers.event import async_track_time_change
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.util.dt import get_time_zone, now as ha_now
@@ -19,6 +22,7 @@ from homeassistant.util import slugify
 
 from .const import (
     DOMAIN,
+    COUNTDOWN_THRESHOLDS_SIGNAL,
     CONF_API_TOKEN,
     CONF_LINE,
     DEFAULT_SCAN_INTERVAL,
@@ -33,6 +37,7 @@ from .utils import (
 )
 
 from .schedule import async_get_next_scheduled_trips, async_get_static_index
+from .countdown import countdown_color, departure_minutes
 
 
 async def async_setup_entry(
@@ -62,7 +67,11 @@ async def async_setup_entry(
         MetraTrainSensor(coordinator, entry, 2, device),
         MetraTrainSensor(coordinator, entry, 3, device),
     ]
-    async_add_entities(trainsensors, update_before_add=True)
+    countdowns = [
+        MetraCountdownSensor(coordinator, entry, number, device)
+        for number in (1, 2, 3)
+    ]
+    async_add_entities([*trainsensors, *countdowns], update_before_add=True)
 
     hass.data[DOMAIN][entry.entry_id].update(
         {"device": device, "sensors": trainsensors}
@@ -344,10 +353,9 @@ class MetraArrivalsCoordinator(DataUpdateCoordinator):
             return {"error": str(ex)}
 
 
-class MetraTrainSensor(SensorEntity):
-    """Representation of an individual upcoming Metra train."""
+class MetraSensorBase(SensorEntity):
+    """Shared route and coordinator behavior for train sensors."""
 
-    _attr_icon = "mdi:train"
     _attr_has_entity_name = True
 
     def __init__(
@@ -360,9 +368,47 @@ class MetraTrainSensor(SensorEntity):
         self._coordinator = coordinator
         self._train_number = train_number
         self._entry = entry
-        self._attr_unique_id = f"metra_{entry.entry_id}_train_{train_number}"
         self._device = device
 
+    @property
+    def device_info(self):
+        return {
+            "identifiers": self._device.identifiers,
+            "name": self._device.name,
+            "manufacturer": self._device.manufacturer,
+        }
+
+    @property
+    def available(self) -> bool:
+        return self._coordinator.last_update_success and "error" not in (
+            self._coordinator.data or {}
+        )
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        self.async_on_remove(
+            self._coordinator.async_add_listener(self.async_write_ha_state)
+        )
+
+    @property
+    def should_poll(self) -> bool:
+        return False
+
+
+class MetraTrainSensor(MetraSensorBase):
+    """Representation of an individual upcoming Metra train."""
+
+    _attr_icon = "mdi:train"
+
+    def __init__(
+        self,
+        coordinator: MetraArrivalsCoordinator,
+        entry: ConfigEntry,
+        train_number: int,
+        device,
+    ) -> None:
+        super().__init__(coordinator, entry, train_number, device)
+        self._attr_unique_id = f"metra_{entry.entry_id}_train_{train_number}"
         ctx = coordinator.ctx
         if ctx is not None:
             self._attr_name = ctx.entity_name(train_number)
@@ -375,14 +421,6 @@ class MetraTrainSensor(SensorEntity):
             )
         else:
             self._attr_name = f"Train {train_number}"
-
-    @property
-    def device_info(self):
-        return {
-            "identifiers": self._device.identifiers,
-            "name": self._device.name,
-            "manufacturer": self._device.manufacturer,
-        }
 
     @property
     def state(self) -> str:
@@ -447,18 +485,57 @@ class MetraTrainSensor(SensorEntity):
 
         return base_attrs
 
+
+class MetraCountdownSensor(MetraSensorBase):
+    """Minutes until an upcoming departure, updated locally."""
+
+    _attr_native_unit_of_measurement = UnitOfTime.MINUTES
+    _attr_icon = "mdi:timer-outline"
+
+    def __init__(
+        self,
+        coordinator: MetraArrivalsCoordinator,
+        entry: ConfigEntry,
+        train_number: int,
+        device,
+    ) -> None:
+        super().__init__(coordinator, entry, train_number, device)
+        self._attr_unique_id = f"metra_{entry.entry_id}_countdown_{train_number}"
+        self._attr_name = f"Time until departure ({train_number})"
+        self._attr_suggested_object_id = f"time_until_departure_{train_number}"
+
     @property
-    def available(self) -> bool:
-        return self._coordinator.last_update_success and "error" not in (
-            self._coordinator.data or {}
+    def native_value(self) -> int | None:
+        if not self.available:
+            return None
+        trains = (self._coordinator.data or {}).get("trains", [])
+        minutes = departure_minutes(trains, ha_now(self._coordinator._tz))
+        if len(minutes) < self._train_number:
+            return None
+        return minutes[self._train_number - 1]
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        thresholds = self.hass.data[DOMAIN][self._entry.entry_id].get(
+            "countdown_thresholds", {}
         )
+        return {"color": countdown_color(self.native_value, thresholds)}
 
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
         self.async_on_remove(
-            self._coordinator.async_add_listener(self.async_write_ha_state)
+            async_track_time_change(
+                self.hass, self._async_update_countdown, second=0
+            )
+        )
+        self.async_on_remove(
+            async_dispatcher_connect(
+                self.hass,
+                COUNTDOWN_THRESHOLDS_SIGNAL.format(self._entry.entry_id),
+                self.async_write_ha_state,
+            )
         )
 
-    @property
-    def should_poll(self) -> bool:
-        return False
+    @callback
+    def _async_update_countdown(self, _now: datetime) -> None:
+        self.async_write_ha_state()
