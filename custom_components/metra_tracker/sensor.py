@@ -101,10 +101,11 @@ class MetraArrivalsCoordinator(DataUpdateCoordinator):
         if not self._api_token:
             return {}
 
-        url = f"https://gtfspublic.metrarr.com/gtfs/public/tripupdates?api_token={self._api_token}"
+        url = "https://gtfspublic.metrarr.com/gtfs/public/tripupdates"
+        headers = {"Authorization": f"Bearer {self._api_token}"}
         realtime: dict[str, dict[str, Any]] = {}
 
-        async with session.get(url, timeout=15) as response:
+        async with session.get(url, headers=headers, timeout=15) as response:
             if response.status != 200:
                 raise RuntimeError(f"Realtime request failed HTTP {response.status}")
 
